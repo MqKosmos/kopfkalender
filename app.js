@@ -84,7 +84,15 @@ const dauerText=ms=>{const m=Math.round(ms/6e4);return m<60?m+' Min.':zahl(m/60)
 /* Bausteine */
 const kn=(a,t,v='',c='')=>`<button type="button" class="${c}" data-a="${a}" data-v="${esc(v)}">${t}</button>`;
 const chips=(a,liste,an,id)=>`<div class="chips">${liste.map(x=>`<button type="button" class="chip${an.includes(x)?' an':''}" aria-pressed="${an.includes(x)}" data-a="${a}" data-id="${id||''}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
-const zeitfeld=(a,id,t,text='Zeit')=>`<label class="feld"><span>${text}</span><input type="datetime-local" data-c="${a}" data-id="${id}" value="${t?lokal(t):''}"></label>`;
+const zeitfeld=(a,id,t,text='Zeit',leer='offen')=>{
+  const auf=ui.zp===a+'|'+id;
+  return `<div class="zeit"><div class="feld"><span>${text}</span><button type="button" class="zeitknopf${auf?' an':''}" data-a="zpauf" data-v="${a}" data-id="${id}" aria-expanded="${auf}">${t?wann(t):leer} <small>ändern</small></button></div>${auf?zeitwahl(a,id,t||Date.now()):''}</div>`;
+};
+const zeitwahl=(a,id,t)=>{const k=(x,l,m)=>`<button type="button" data-a="${m}" data-v="${x}" data-f="${a}" data-id="${id}" data-t="${t}">${l}</button>`;
+  return `<div class="wahl"><div class="tagwahl">${k(-1440,'‹','zpum')}<span>${tagKey(t)===tagKey(Date.now())?'heute':tagKey(t)===tagKey(Date.now()-TAG)?'gestern':datum(t)}</span>${k(1440,'›','zpum')}</div>
+  <label class="feld"><span>Uhrzeit tippen</span><input class="uhr" inputmode="numeric" autocomplete="off" maxlength="5" data-c="uhr" data-f="${a}" data-id="${id}" data-t="${t}" placeholder="${uhrzeit(t)}" aria-label="Uhrzeit, zum Beispiel 2315"></label>
+  <div class="schritte">${[[-60,'−1 Std.'],[-15,'−15'],[-5,'−5'],[-1,'−1'],[60,'+1 Std.'],[15,'+15'],[5,'+5'],[1,'+1']].map(([x,l])=>k(x,l,'zpum')).join('')}</div>
+  <div class="chips">${[[0,'jetzt'],[15,'vor 15 Min.'],[30,'vor 30 Min.'],[60,'vor 1 Std.'],[120,'vor 2 Std.']].map(([x,l])=>k(x,l,'zpvor')).join('')}</div>${kn('zpzu','Fertig','','')}</div>`};
 const klapp=(k,titel,inhalt,extra='')=>`<details data-k="${k}" ${ui.auf[k]?'open':''}><summary>${titel}${extra}</summary>${ui.auf[k]?`<div class="innen">${inhalt()}</div>`:''}</details>`;
 
 function kurve(a){
@@ -108,38 +116,39 @@ function warnung(a){
 }
 function kopfEditor(a){
   const w=werte(a.id),jetzt=w.at(-1),fertig=!!a.end,id=a.id;
-  const eigen=ui.zeit[id]!==undefined||fertig,zt=ui.zeit[id]??(fertig?a.at:Date.now());
+  const wahl=w.find(x=>x.id===ui.sel),zt=ui.zeit[id]??(fertig?a.at:null);
   const orteAn=[...(a.orte||[]),...Object.keys(ORTZONEN).filter(o=>ORTZONEN[o].every(z=>(a.zonen||[]).includes(z)))];
   const mehr=()=>FELDER.map(([f,titel,liste,eins])=>`<h4>${titel}</h4>${chips('feld:'+f,liste,eins?[a[f]]:(a[f]||[]),id)}`).join('')
     +`<label class="feld lang"><span>Sonst noch</span><textarea rows="2" data-c="text" data-id="${id}" placeholder="Freier Text">${esc(a.text)}</textarea></label>`
-    +zeitfeld('start',id,a.at,'Beginn')+zeitfeld('ende',id,a.end,'Ende')
-    +(w.length?`<h4>Eingetragene Werte</h4><ul class="liste">${w.map(x=>`<li><span><b>${x.v}</b> um ${wann(x.at)}</span>${kn('weg','löschen',x.id,'klein')}</li>`).join('')}</ul>`:'')
     +kn('weg','Diesen Kopfschmerz löschen',id,'klein gefahr');
   return `<div class="karte" data-kopf="${id}">
   <div class="zeile"><h2>${fertig?'Kopfschmerz '+datum(a.at):'Kopfschmerz läuft'}</h2><span class="leise">${fertig?uhrzeit(a.at)+' bis '+wann(a.end):'seit '+wann(a.at)}</span></div>
   ${!fertig&&Date.now()-letzter(a)>12*STD?`<div class="frage"><p>Letzter Wert: ${wann(letzter(a))}. Läuft der Schmerz noch?</p><div class="reihe">${kn('nochda','Ja, noch da',id)}${kn('endeda','Nein, endete etwa da',id)}</div></div>`:''}
-  <h3>Wie stark ${fertig?'war':'ist'} es?</h3>
-  <div class="skala">${Array.from({length:11},(_,i)=>`<button type="button" class="${jetzt&&jetzt.v===i?'an':''}" data-a="wert" data-id="${id}" data-v="${i}" aria-label="Stärke ${i} von 10">${i}</button>`).join('')}</div>
+  ${zeitfeld('start',id,a.at,'Angefangen')}${fertig?zeitfeld('ende',id,a.end,'Vorbei'):''}
+  <h3>${wahl?`Wert von ${wann(wahl.at)} ändern`:zt?`Wie stark war es um ${wann(zt)}?`:'Wie stark ist es jetzt?'}</h3>
+  ${!wahl&&zt?zeitfeld('wertzeit',id,zt,'Wert gilt für'):''}
+  <div class="skala">${Array.from({length:11},(_,i)=>`<button type="button" class="${(wahl?wahl.v===i:!zt&&jetzt&&jetzt.v===i)?'an':''}" data-a="wert" data-id="${id}" data-v="${i}" aria-label="Stärke ${i} von 10">${i}</button>`).join('')}</div>
   <div class="zeile leise"><span>0 = kein Schmerz</span><span>10 = stärkster</span></div>
   ${w.length?`<p class="verlauf">${w.slice(-6).map(x=>`<b>${x.v}</b>`).join(' → ')} <span class="leise">${wann(jetzt.at)}${w.length>1?', '+(jetzt.v<w.at(-2).v?'besser':jetzt.v>w.at(-2).v?'schlechter':'gleich'):''}</span></p>${kurve(a)}`:''}
-  ${eigen?zeitfeld('wertzeit',id,zt,'Wert gilt für'):kn('andere','Andere Uhrzeit für den Wert',id,'klein')}
+  ${w.length?`<ul class="werte">${w.slice(ui.auf['w'+id]?0:-4).map(x=>`<li>${`<button type="button" class="wertknopf${wahl===x?' an':''}" data-a="sel" data-v="${x.id}" aria-label="Wert ${x.v} ändern">${x.v}</button>`}${zeitfeld('at',x.id,x.at,'um')}${kn('weg','✕',x.id,'klein weg')}</li>`).join('')}</ul>${w.length>4&&!ui.auf['w'+id]?kn('allewerte',`Alle ${w.length} Werte zeigen`,id,'klein'):''}`:''}
+  <div class="reihe">${wahl||(zt&&!fertig)?kn('zurueck','Zurück zu „jetzt“',id):kn('andere',fertig?'Weiterer Wert':'Früheren Wert nachtragen',id)}</div>
   ${warnung(a)}
   <h3>Wo?</h3>${chips('ort',[...ORTE,...Object.keys(ORTZONEN)],orteAn,id)}${kopfkarten(a.zonen||[])}
   ${ortText(a)?`<p class="leise">${esc(ortText(a))}</p>`:''}
   ${klapp('mehr-'+id,'Mehr angeben',mehr)}
-  ${fertig?'':kn('vorbei','Schmerz ist vorbei',id,'gross')}
+  ${fertig?(Date.now()-a.end<TAG?kn('dochnicht','Ist doch noch nicht vorbei',id):''):kn('vorbei','Schmerz ist vorbei',id,'gross')}
   </div>`;
 }
 function medEditor(m,kurz){
   const M=MITTEL[m.mittel];
   const rest=()=>`<label class="feld lang"><span>Notiz</span><input data-c="text" data-id="${m.id}" value="${esc(m.text)}"></label>
-  ${zeitfeld('at',m.id,m.at,'Genommen um')}${kn('weg','löschen',m.id,'klein gefahr')}`;
-  return `<div class="karte"><div class="zeile"><h3>${esc(m.mittel)}</h3><span class="leise">${wann(m.at)}</span></div>
+  ${kn('weg','löschen',m.id,'klein gefahr')}`;
+  return `<div class="karte"><div class="zeile"><h3>${esc(m.mittel)}</h3></div>${zeitfeld('at',m.id,m.at,'Genommen um')}
   ${M?`<h4>Stärke pro Tablette</h4>${chips('mg',M.mg.map(x=>x+' mg'),[m.mg+' mg'],m.id)}`:`<label class="feld lang"><span>Name und Stärke</span><input data-c="mittel" data-id="${m.id}" value="${m.mittel==='Anderes Mittel'?'':esc(m.mittel)}" placeholder="z. B. Aspirin 500"></label>`}
   <h4>Wie viele?</h4>${chips('anz',['½','1','2','3'],[m.anz===.5?'½':String(m.anz)],m.id)}
   <h4>Wofür?</h4>${chips('grund',GRUND,m.grund||[],m.id)}
   ${Date.now()-m.at>30*6e4?`<h4>Hat es geholfen?</h4>${chips('geholfen',['ja','wenig','nein'],[m.geholfen],m.id)}`:''}
-  ${kurz?klapp('med-'+m.id,'Uhrzeit, Notiz, löschen',rest):rest()}</div>`;
+  ${kurz?klapp('med-'+m.id,'Notiz, löschen',rest):rest()}</div>`;
 }
 function notizEditor(n){
   const oft={};for(const x of notizen())for(const t of x.tags||[])oft[t]=(oft[t]||0)+1;
@@ -261,10 +270,11 @@ function start(){
   ${med&&!med.del?medEditor(med,1)+kn('fertig','Fertig','med','gross'):''}
   ${frage&&frage.id!==ui.med?`<div class="frage"><p>${esc(frage.mittel)} um ${uhrzeit(frage.at)}: Hat es geholfen?</p>${chips('geholfen',['ja','wenig','nein'],[],frage.id)}</div>`:''}
   ${akt.length?kopfEditor(akt[0]):''}
+  ${(l=>l&&!akt.length&&Date.now()-l.end<TAG?`<div class="zeile"><span class="leise">Zuletzt: ${wann(l.at)} bis ${wann(l.end)}</span>${kn('oeffne','ändern',l.id,'klein')}</div>`:'')(attacken().at(-1))}
   ${akt.slice(1).map(a=>`<p class="frage">Noch offen seit ${wann(a.at)} ${kn('oeffne','ansehen',a.id,'klein')}</p>`).join('')}
   <div class="reihe">${kn('neunotiz','Notiz')}${kn('nach','Nachtragen')}${!akt.length&&!(T[heute]&&(T[heute].frei||T[heute].kopf.length))?kn('frei','Heute schmerzfrei'):''}</div>
   ${no&&!no.del?notizEditor(no)+kn('fertig','Fertig','notiz','gross'):''}
-  ${ui.nach?`<div class="karte"><h3>Nachtragen</h3>${zeitfeld('nachvon','',ui.nachvon,'Wann?')}<label class="feld"><span>Kopfschmerz bis</span><input type="datetime-local" data-c="nachbis" value="${ui.nachbis?lokal(ui.nachbis):''}"></label><p class="leise">„Bis“ nur für Kopfschmerz. Leer heißt: läuft noch.</p>
+  ${ui.nach?`<div class="karte"><h3>Nachtragen</h3>${zeitfeld('nachvon','',ui.nachvon,'Wann?')}${zeitfeld('nachbis','',ui.nachbis,'Kopfschmerz bis','läuft noch')}<p class="leise">„Bis“ nur für Kopfschmerz.</p>
     <div class="reihe">${kn('nachkopf','Kopfschmerz')}${kn('nachmed','Ibuprofen','Ibuprofen')}${kn('nachmed','Paracetamol','Paracetamol')}${kn('nachmed','Anderes Mittel','Anderes Mittel')}${kn('nachnotiz','Notiz')}${kn('nachfrei','Tag ohne Kopfschmerz')}</div></div>`:''}
   <p class="summe">Letzte 30 Tage: <b>${s.kopf}</b> Kopfschmerztage, <b>${s.med}</b> Schmerzmitteltage${s.med>=10?`<br><span class="leise">${s.med>=15?'Ab 15 Tagen im Monat können Schmerzmittel selbst Kopfschmerz machen.':'Empfohlen sind höchstens 10 Tage im Monat.'} Sprich es beim Arzt an, setze nichts allein ab.</span>`:''}</p>
   ${klapp('verlauf','Verlauf',verlauf)}
@@ -326,13 +336,24 @@ const A={
   nachnotiz(){const r=K.neu('notiz',{at:ui.nachvon,text:'',tags:[]});ui.nach=false;oeffne(r.id)},
   nachfrei(){K.neu('frei',{at:ui.nachvon});ui.nach=false;toast('Gespeichert: '+datum(ui.nachvon)+' ohne Kopfschmerz')},
   wert(v,id){
-    const a=K.daten[id],eigen=ui.zeit[id]!==undefined||a.end,at=ui.zeit[id]??(a.end?a.at:Date.now());v=+v;
-    const nah=werte(id).filter(w=>Math.abs(w.at-at)<(eigen?6e4:2*6e4)).at(-1);
+    const a=K.daten[id],wahl=werte(id).find(w=>w.id===ui.sel);v=+v;
+    if(wahl){K.setze(wahl.id,{v});ui.sel=null;return toast(`Geändert: ${v} um ${wann(wahl.at)}`)}
+    const fest=ui.zeit[id]??(a.end?a.at:null),at=fest??Date.now();
+    const nah=werte(id).filter(w=>Math.abs(w.at-at)<(fest?6e4:2*6e4)).at(-1);
     if(nah)K.setze(nah.id,{v});else K.neu('wert',{a:id,at,v});
     if(at<a.at)K.setze(id,{at});
+    delete ui.zeit[id];if((ui.zp||'').startsWith('wertzeit'))ui.zp=null; // danach gilt wieder „jetzt“
     toast(`Stärke ${v} um ${wann(at)}`);
   },
-  andere(id){ui.zeit[id]=Date.now()},
+  andere(id){ui.sel=null;const a=K.daten[id],w=werte(id);ui.zeit[id]=a.end?Math.round((a.at+a.end)/2):w.length?Math.round((a.at+Date.now())/2):a.at;ui.zp='wertzeit|'+id},
+  zurueck(id){ui.sel=null;delete ui.zeit[id];ui.zp=null},
+  dochnicht(id){const l=werte(id).at(-1),a=K.daten[id];if(l&&l.v===0&&Math.abs(l.at-a.end)<6e4)K.setze(l.id,{del:true});K.setze(id,{end:null});delete ui.zeit[id];toast('Läuft wieder')},
+  sel(v){ui.sel=ui.sel===v?null:v},
+  allewerte(id){ui.auf['w'+id]=1},
+  zpauf(v,id){const k=v+'|'+id;ui.zp=ui.zp===k?null:k},
+  zpzu(){ui.zp=null},
+  zpum(v,id,el){zeitSetzen(el.dataset.f,id,+el.dataset.t+v*6e4)},
+  zpvor(v,id,el){zeitSetzen(el.dataset.f,id,Date.now()-v*6e4)},
   nochda(id){const w=werte(id).at(-1);if(w)K.neu('wert',{a:id,v:w.v});else K.setze(id,{at:Date.now()})},
   endeda(id){K.setze(id,{end:Math.max(letzter(K.daten[id]),K.daten[id].at+6e4)})},
   vorbei(id){const t=Date.now(),w=K.neu('wert',{a:id,at:t,v:0});K.setze(id,{end:t});delete ui.zeit[id];toast('Beendet um '+uhrzeit(t),()=>{K.setze(id,{end:null});K.setze(w.id,{del:true})})},
@@ -382,21 +403,41 @@ function feld(c,id,v){
   if(c==='text'){if((K.daten[id]?.text||'')!==v)K.setze(id,{text:v})}
   else if(c==='dauer'){if(!K.daten.profil)K.daten.profil={id:'profil',k:'profil',created:Date.UTC(2026,0,1),u:{}};if((K.daten.profil.dauer||'')!==v)K.setze('profil',{dauer:v})}
 }
+function zeitSetzen(c,id,t){
+  if(t>Date.now()+6e4)return toast('Die Zeit liegt in der Zukunft.');
+  const r=K.daten[id];
+  if(c==='start'){
+    if(r.end&&t>=r.end)return toast('Beginn liegt nach dem Ende.');
+    const w=werte(id),erst=w[0];
+    // Der erste Wert wandert mit, wenn er zum Beginn gehört
+    if(erst&&Math.abs(erst.at-r.at)<3*6e4)K.setze(erst.id,{at:t});
+    else if(erst&&t>erst.at)return toast('Es gibt schon einen früheren Wert um '+wann(erst.at)+'.');
+    K.setze(id,{at:t});
+  }else if(c==='ende'){
+    if(t<=r.at)return toast('Ende liegt vor dem Beginn.');
+    const l=werte(id).at(-1);if(l&&l.v===0&&Math.abs(l.at-r.end)<6e4)K.setze(l.id,{at:t});
+    K.setze(id,{end:t});
+  }else if(c==='at'){
+    K.setze(id,{at:t});
+    if(r.k==='wert'&&K.daten[r.a]&&t<K.daten[r.a].at)K.setze(r.a,{at:t});
+  }else if(c==='wertzeit')ui.zeit[id]=t;
+  else if(c==='nachvon')ui.nachvon=t;
+  else if(c==='nachbis')ui.nachbis=t;
+}
 document.addEventListener('change',e=>{
   const c=e.target.dataset.c,id=e.target.dataset.id,v=e.target.value;
   if(e.target.id==='datei'){const f=e.target.files[0];if(f)f.text().then(t=>{const d=JSON.parse(t).eintraege;let n=0;for(const i in d){if(!d[i]||!d[i].k||d[i].id!==i)continue;K.daten[i]=K.verbinde(K.daten[i],d[i]);K.offen[i]=1;n++}K.sichern();K.anstoss();malJetzt();toast(n+' Einträge eingelesen')}).catch(()=>toast('Die Datei ist keine gültige Sicherung.'));return}
-  if(!c)return;const t=vonLokal(v),r=K.daten[id];
-  const zukunft=t&&t>Date.now()+6e4&&c!=='text';
+  if(!c)return;const r=K.daten[id];
   if(c==='text'||c==='dauer'){clearTimeout(tippuhr);feld(c,id,v)}
   else if(c==='mittel')K.setze(id,{mittel:v.trim()||'Anderes Mittel'});
   else if(c==='neutag'){if(v.trim())K.setze(id,{tags:[...new Set([...(r.tags||[]),v.trim()])]})}
-  else if(zukunft)toast('Die Zeit liegt in der Zukunft.');
-  else if(c==='at'&&t)K.setze(id,{at:t});
-  else if(c==='wertzeit'&&t)ui.zeit[id]=t;
-  else if(c==='start'&&t){if(r.end&&t>=r.end)toast('Beginn liegt nach dem Ende.');else K.setze(id,{at:t})}
-  else if(c==='ende'){if(t&&t<=r.at)toast('Ende liegt vor dem Beginn.');else K.setze(id,{end:t||null})}
-  else if(c==='nachvon'&&t)ui.nachvon=t;
-  else if(c==='nachbis')ui.nachbis=t||null;
+  else if(c==='uhr'){
+    const m=/^(\d{1,2})[:., ]?(\d{2})$/.exec(v.trim())||/^(\d{1,2})()$/.exec(v.trim());
+    if(!m||+m[1]>23||+(m[2]||0)>59)toast('Bitte so eingeben: 2315 oder 23:15');
+    else{const d=new Date(+e.target.dataset.t);d.setHours(+m[1],+(m[2]||0),0,0);let t=d.getTime();
+      if(t>Date.now()+6e4)t-=TAG; // 23:15 kurz nach Mitternacht meint gestern
+      zeitSetzen(e.target.dataset.f,id,t);ui.zp=null}
+  }
   if(c!=='text'&&c!=='dauer')setTimeout(malJetzt,0);
 });
 document.addEventListener('focusout',()=>setTimeout(()=>{if(anstehend)male()},150));

@@ -59,3 +59,9 @@ dialog{border:0;padding:14px 14px 90px;margin:0;width:100vw;max-width:none;heigh
 @media print{@page{size:A4 landscape;margin:10mm}html,body{background:#fff;color:#000;font-size:9pt}main,dialog,#toast{display:none!important}#druck{display:block}#druck section{break-after:page}#druck section:last-child{break-after:auto}#druck h1{font-size:15pt;margin:0}#druck h2{font-size:12pt;margin:3mm 0 1mm}#druck table{border-collapse:collapse;width:100%;margin-top:2mm}#druck th,#druck td{border:.3pt solid #777;padding:.6mm 1mm;text-align:left;font-size:7.5pt;vertical-align:top;height:4mm}#druck th{background:#eee}}
 
 ::-webkit-calendar-picker-indicator{opacity:.45}
+.zeit{display:grid;gap:8px}.zeitknopf{min-height:48px;font-variant-numeric:tabular-nums;font-weight:600}.zeitknopf small{font-weight:400;color:var(--t2);margin-left:6px}
+.wahl{display:grid;gap:10px;border:1px solid var(--l);border-radius:12px;padding:10px;background:var(--g)}
+.tagwahl{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;text-align:center}.schritte{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.schritte button{padding:4px}.wahl .chips button{min-height:44px;padding:6px 12px;border-radius:22px;font-size:.92rem}
+.feld .uhr{width:7.5em!important;text-align:center;font-size:1.2rem}
+.werte{list-style:none;margin:0;padding:0;display:grid;gap:8px}.werte li{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;gap:8px;align-items:start}.wertknopf{padding:0;font-size:1.15rem;font-weight:600}.werte .feld{justify-content:start}.weg{margin:0;padding:0;text-decoration:none;min-height:48px}
+.werte small{display:none}
