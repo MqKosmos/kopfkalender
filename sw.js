@@ -1,5 +1,5 @@
 // Netz zuerst, damit Updates sofort ankommen. Ohne Netz startet die App aus dem Speicher.
-const C='kk-2',F=['./','style.css','theme.js','kern.js','kopf.js','app.js','manifest.webmanifest','icon.svg','icon-192.png'];
+const C='kk-3',F=['./','style.css','theme.js','kern.js','kopf.js','app.js','manifest.webmanifest','icon.svg','icon-192.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(l=>Promise.all(l.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

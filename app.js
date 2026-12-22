@@ -22,13 +22,22 @@ const FELDER=[
  ['sicht','Aura: Sehen',['Flimmern oder Zickzack','Blinder Fleck','Halbes Bild weg','Rechtes Auge weg','Linkes Auge weg','Beide Augen weg']],
  ['sichtdauer','Wie lange war das Sehen gestört?',['unter 5 Min.','5 bis 60 Min.','über 60 Min.'],1],
  ['aura','Aura: anderes',['Kribbeln oder taub','Sprache gestört','Schwäche oder Lähmung']],
- ['beginn','Wie fing es an?',['langsam','in Minuten','schlagartig (unter 1 Min.)','war beim Aufwachen da'],1],
  ['schlimmer','Schlimmer bei',['Bewegung','Liegen','Stehen','Bücken oder Husten','Lesen','Bildschirm']],
  ['vorher','Kurz davor',['müde','gähnen','gereizt','Heißhunger','schlecht konzentriert']],
  ['ausloeser','Möglicher Auslöser',['Stress','Erholung nach Stress','Schlaf anders','Regel','Mahlzeit ausgelassen','zu wenig getrunken','Bildschirm','Wetter','Alkohol']],
  ['hilft','Was hat geholfen?',['Kälte','Dunkelheit','Ruhe','Schlaf','Wärme','frische Luft','Tablette','nichts']],
  ['alltag','Alltag und Arbeit',['ging normal','eingeschränkt','ging nicht','nur im Bett'],1]
 ];
+// Schnell-Check: Angaben, die für die Dringlichkeit zählen. Alles freiwillig, leer = nicht bekannt.
+const CHECK=[
+ ['beginn','Wie schnell war der Schmerz ganz stark?',['langsam','in Minuten','schlagartig (unter 1 Min.)','war beim Aufwachen da'],1],
+ ['schlimmste','Schlimmster Kopfschmerz des Lebens?',['ja','nein'],1],
+ ['kinn','Kinn auf die Brust legen?',['geht','geht, tut weh','geht nicht'],1],
+ ['anders','Anders als sonst?',['wie sonst','anders','ganz neu'],1],
+ ['sturz','Vorher Sturz oder Stoß am Kopf?',['ja','nein'],1]
+];
+const ALLEFELDER=[...CHECK,...FELDER];
+const GENAU=[[0,'genau'],[15,'± 15 Min.'],[30,'± 30 Min.'],[60,'± 1 Std.'],[120,'± 2 Std.']];
 const MITTEL={Ibuprofen:{k:'Ibu',mg:[200,400,600]},Paracetamol:{k:'Para',mg:[500,1000]}};
 const GRUND=['Kopfschmerz','Migräne','Halsschmerz','Erkältung','Fieber','Regelschmerz','vorsorglich','anderes'];
 const NOTIZTAGS=['Stress','wenig Schlaf','Bildschirm','Hülsenfrüchte','Mahlzeit ausgelassen','Kaffee','Sport','Wetter'];
@@ -42,6 +51,9 @@ const werte=id=>{
   if(!werteIndex){werteIndex={};for(const r of K.alle('wert'))(werteIndex[r.a]??=[]).push(r)}
   return werteIndex[id]||[];
 };
+const temps=a=>K.alle('temp').filter(x=>x.a===a.id);
+const grad=v=>v.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' °C';
+const spanneText=a=>a.unsicher?`zwischen ${wann(a.at-a.unsicher*6e4)} und ${wann(Math.min(a.at+a.unsicher*6e4,a.end||Date.now()))}`:'';
 const maxWert=a=>{const w=werte(a.id);return w.length?Math.max(...w.map(x=>x.v)):null};
 const letzter=a=>{const w=werte(a.id);return Math.max(a.at,...w.map(x=>x.at))};
 // Vergessene offene Einträge zählen nur bis zum letzten Lebenszeichen
@@ -105,26 +117,39 @@ function kurve(a){
   <text x="8" y="80">${wann(t0)}</text><text x="292" y="80" text-anchor="end">${wann(t1)}</text></svg>`;
 }
 function warnung(a){
-  const g=[];
-  if((a.beginn||'').startsWith('schlagartig'))g.push('Schlagartig stärkster Schmerz');
-  if((a.sym||[]).includes('Fieber')&&(a.sym||[]).includes('Nacken steif'))g.push('Fieber mit steifem Nacken');
-  if((a.aura||[]).includes('Schwäche oder Lähmung'))g.push('Schwäche oder Lähmung');
-  if((a.aura||[]).includes('Sprache gestört'))g.push('Sprache gestört');
-  if(a.sichtdauer==='über 60 Min.')g.push('Sehen über 60 Min. gestört');
-  if(!g.length)return'';
-  return `<p class="warn"><b>${g.join(', ')}:</b> Besteht das gerade und ist neu oder anders als sonst, ruft <a href="tel:112">112</a> an.</p>`;
+  const g=[],n=[],fieber=(a.sym||[]).includes('Fieber')||temps(a).some(x=>x.v>=38),steif=(a.sym||[]).includes('Nacken steif')||a.kinn==='geht nicht';
+  if((a.beginn||'').startsWith('schlagartig'))g.push('schlagartig starker Schmerz');
+  if(a.schlimmste==='ja')g.push('schlimmster Kopfschmerz des Lebens');
+  if(fieber&&steif)g.push('Fieber mit steifem Nacken');
+  if(a.sturz==='ja')n.push('Kopfschmerz nach Sturz');
+  if((a.aura||[]).includes('Schwäche oder Lähmung'))n.push('Schwäche oder Lähmung');
+  if((a.aura||[]).includes('Sprache gestört'))n.push('Sprache gestört');
+  if(a.sichtdauer==='über 60 Min.')n.push('Sehen über 60 Min. gestört');
+  if(!g.length&&!n.length)return'';
+  const alle=[...g,...n].join(', '),kopf=alle[0].toUpperCase()+alle.slice(1);
+  if(a.end&&Date.now()-a.end>TAG)return`<p class="warn"><b>${kopf}:</b> Falls das noch niemand abgeklärt hat, bald ärztlich ansprechen.</p>`;
+  return g.length?`<p class="warn"><b>${kopf}:</b> Bitte jetzt <a href="tel:112">112</a> anrufen, auch wenn es schon besser ist.</p>`
+    :`<p class="warn"><b>${kopf}:</b> Ist das neu oder anders als sonst, ruft <a href="tel:112">112</a> an.</p>`;
 }
 function kopfEditor(a){
   const w=werte(a.id),jetzt=w.at(-1),fertig=!!a.end,id=a.id;
   const wahl=w.find(x=>x.id===ui.sel),zt=ui.zeit[id]??(fertig?a.at:null);
   const orteAn=[...(a.orte||[]),...Object.keys(ORTZONEN).filter(o=>ORTZONEN[o].every(z=>(a.zonen||[]).includes(z)))];
+  const T=temps(a),n=CHECK.filter(([f])=>a[f]).length;
+  const checkStand=T.length||n?` <small class="leise">${[T.length?grad(T.at(-1).v):'',n?`${n} von ${CHECK.length}`:''].filter(Boolean).join(', ')}</small>`:'';
+  const check=()=>`<label class="feld"><span>Temperatur jetzt (°C)</span><input class="uhr" inputmode="decimal" autocomplete="off" maxlength="5" data-c="temp" data-id="${id}" placeholder="z. B. 37,8"></label>
+  ${T.length?`<ul class="werte temp">${T.map(x=>`<li><b>${grad(x.v)}</b>${zeitfeld('at',x.id,x.at,'um')}${kn('weg','✕',x.id,'klein weg')}</li>`).join('')}</ul>`:''}
+  ${mittel().some(m=>MITTEL[m.mittel]&&m.at<=Date.now()&&Date.now()-m.at<8*STD)?'<p class="leise">Ibuprofen und Paracetamol können Fieber verdecken.</p>':''}
+  ${CHECK.map(([f,titel,liste])=>`<h4>${titel}</h4>${chips('feld:'+f,liste,[a[f]],id)}`).join('')}<p class="leise">Leer lassen heißt: nicht bekannt.</p>`;
   const mehr=()=>FELDER.map(([f,titel,liste,eins])=>`<h4>${titel}</h4>${chips('feld:'+f,liste,eins?[a[f]]:(a[f]||[]),id)}`).join('')
     +`<label class="feld lang"><span>Sonst noch</span><textarea rows="2" data-c="text" data-id="${id}" placeholder="Freier Text">${esc(a.text)}</textarea></label>`
     +kn('weg','Diesen Kopfschmerz löschen',id,'klein gefahr');
   return `<div class="karte" data-kopf="${id}">
-  <div class="zeile"><h2>${fertig?'Kopfschmerz '+datum(a.at):'Kopfschmerz läuft'}</h2><span class="leise">${fertig?uhrzeit(a.at)+' bis '+wann(a.end):'seit '+wann(a.at)}</span></div>
+  <div class="zeile"><h2>${fertig?'Kopfschmerz '+datum(a.at):'Kopfschmerz läuft'}</h2><span class="leise">${fertig?uhrzeit(a.at)+' bis '+wann(a.end):'seit '+(a.unsicher?'etwa ':'')+wann(a.at)}</span></div>
   ${!fertig&&Date.now()-letzter(a)>12*STD?`<div class="frage"><p>Letzter Wert: ${wann(letzter(a))}. Läuft der Schmerz noch?</p><div class="reihe">${kn('nochda','Ja, noch da',id)}${kn('endeda','Nein, endete etwa da',id)}</div></div>`:''}
-  ${zeitfeld('start',id,a.at,'Angefangen')}${fertig?zeitfeld('ende',id,a.end,'Vorbei'):''}
+  ${zeitfeld('start',id,a.at,a.unsicher?'Angefangen etwa':'Angefangen')}
+  <div class="chips eng">${GENAU.map(([m,t])=>`<button type="button" class="chip${(a.unsicher||0)===m?' an':''}" aria-pressed="${(a.unsicher||0)===m}" data-a="unsicher" data-id="${id}" data-v="${m}">${t}</button>`).join('')}</div>
+  ${a.unsicher?`<p class="leise">${spanneText(a)}</p>`:''}${fertig?zeitfeld('ende',id,a.end,'Vorbei'):''}
   <h3>${wahl?`Wert von ${wann(wahl.at)} ändern`:zt?`Wie stark war es um ${wann(zt)}?`:'Wie stark ist es jetzt?'}</h3>
   ${!wahl&&zt?zeitfeld('wertzeit',id,zt,'Wert gilt für'):''}
   <div class="skala">${Array.from({length:11},(_,i)=>`<button type="button" class="${(wahl?wahl.v===i:!zt&&jetzt&&jetzt.v===i)?'an':''}" data-a="wert" data-id="${id}" data-v="${i}" aria-label="Stärke ${i} von 10">${i}</button>`).join('')}</div>
@@ -132,6 +157,7 @@ function kopfEditor(a){
   ${w.length?`<p class="verlauf">${w.slice(-6).map(x=>`<b>${x.v}</b>`).join(' → ')} <span class="leise">${wann(jetzt.at)}${w.length>1?', '+(jetzt.v<w.at(-2).v?'besser':jetzt.v>w.at(-2).v?'schlechter':'gleich'):''}</span></p>${kurve(a)}`:''}
   ${w.length?`<ul class="werte">${w.slice(ui.auf['w'+id]?0:-4).map(x=>`<li>${`<button type="button" class="wertknopf${wahl===x?' an':''}" data-a="sel" data-v="${x.id}" aria-label="Wert ${x.v} ändern">${x.v}</button>`}${zeitfeld('at',x.id,x.at,'um')}${kn('weg','✕',x.id,'klein weg')}</li>`).join('')}</ul>${w.length>4&&!ui.auf['w'+id]?kn('allewerte',`Alle ${w.length} Werte zeigen`,id,'klein'):''}`:''}
   <div class="reihe">${wahl||(zt&&!fertig)?kn('zurueck','Zurück zu „jetzt“',id):kn('andere',fertig?'Weiterer Wert':'Früheren Wert nachtragen',id)}</div>
+  ${klapp('check-'+id,'Schnell-Check und Fieber',check,checkStand)}
   ${warnung(a)}
   <h3>Wo?</h3>${chips('ort',[...ORTE,...Object.keys(ORTZONEN)],orteAn,id)}${kopfkarten(a.zonen||[])}
   ${ortText(a)?`<p class="leise">${esc(ortText(a))}</p>`:''}
@@ -163,7 +189,7 @@ const TAGFARBE=v=>v===null?'s0':v<=3?'s1':v<=6?'s2':'s3';
 function eintragZeile(r){
   const spaet=Math.abs(r.created-r.at)>5*6e4?`<small>eingetragen ${wann(r.created)}</small>`:'';
   let t='';
-  if(r.k==='kopf')t=`<b>${maxWert(r)??'?'}/10</b> Kopfschmerz, ${r.end?dauerText(r.end-r.at):'offen'}<small>${esc([verlaufText(r),ortText(r)].filter(Boolean).join(' · '))}</small>`;
+  if(r.k==='kopf')t=`<b>${maxWert(r)??'?'}/10</b> Kopfschmerz, ${r.end?dauerText(r.end-r.at):'offen'}<small>${esc([r.unsicher?`Beginn ± ${r.unsicher} Min.`:'',verlaufText(r),ortText(r),temps(r).map(x=>grad(x.v)).join(', ')].filter(Boolean).join(' · '))}</small>`;
   if(r.k==='med')t=`<b>${esc(medText(r))}</b><small>${esc([(r.grund||[]).join(', '),r.geholfen?'geholfen: '+r.geholfen:'',r.text].filter(Boolean).join(' · '))}</small>`;
   if(r.k==='notiz')t=`${esc(r.text||'Notiz')}<small>${esc((r.tags||[]).join(', '))}</small>`;
   return `<li><button type="button" data-a="oeffne" data-v="${r.id}"><time>${uhrzeit(r.at)}</time><span>${t}${spaet}</span></button></li>`;
@@ -212,7 +238,7 @@ const TK=['Datum','Stärke max. (0-10)','Dauer (Std.)','Seite und Ort','Art','Be
 function tagZeile(k,t){
   const s0=vonLokal(k+'T00:00'),s1=vonLokal(plusTag(k,1)+'T00:00'),u=l=>[...new Set(l.flat().filter(Boolean))].join(', ');
   const d=t.kopf.reduce((s,a)=>s+Math.max(0,Math.min(ende(a),s1)-Math.max(a.at,s0)),0);
-  return[k,t.kopf.length?t.max??'?':t.frei?'0 (kopfschmerzfrei)':'',t.kopf.length?zahl(d/STD)+(t.kopf.some(a=>!a.end)?' (offen)':''):'',u(t.kopf.map(a=>[seite(a),ortText(a)])),u(t.kopf.map(a=>a.art||[])),u(t.kopf.map(a=>a.sym||[])),
+  return[k,t.kopf.length?t.max??'?':t.frei?'0 (kopfschmerzfrei)':'',t.kopf.length?zahl(d/STD)+(t.kopf.some(a=>!a.end)?' (offen)':''):'',u(t.kopf.map(a=>[seite(a),ortText(a)])),u(t.kopf.map(a=>a.art||[])),u(t.kopf.map(a=>[...(a.sym||[]),...temps(a).filter(x=>tagKey(x.at)===k).map(x=>grad(x.v)),(a.beginn||'').startsWith('schlagartig')?'schlagartig':'',a.schlimmste==='ja'?'schlimmster bisher':'',a.kinn==='geht nicht'?'Kinn nicht auf Brust':'',['anders','ganz neu'].includes(a.anders)?'Schmerz: '+a.anders:'',a.sturz==='ja'?'nach Sturz':''])),
     u(t.kopf.filter(a=>tagKey(a.at)===k).map(a=>[...(a.sicht||[]),a.sichtdauer,...(a.aura||[])])),t.med.map(m=>`${uhrzeit(m.at)} ${medText(m)}${(m.grund||[]).length?' ('+m.grund.join(', ')+')':''}`).join('; '),t.med.map(m=>m.geholfen).filter(Boolean).join(', '),
     u([t.kopf.map(a=>a.ausloeser||[]).flat(),t.notiz.map(n=>[...(n.tags||[]),n.text]).flat()])];
 }
@@ -230,7 +256,7 @@ function markdown(){
     m+=`\n### ${voll(a.at)} bis ${a.end?voll(a.end):'offen'}\n\n`;
     const z=(n,v)=>{v=Array.isArray(v)?v.join(', '):v;if(v)m+=`- ${n}: ${zelle(v)}\n`};
     z('Stärke (Uhrzeit: Wert)',werte(a.id).map(w=>`${wann2(w.at,a.at)}: ${w.v}`));z('Seite',seite(a));z('Ort',ortText(a));
-    for(const[f,n]of FELDER)z(n.replace('?',''),a[f]);z('Notiz',a.text);z('Eingetragen',ein(a));
+    if(a.unsicher)z('Beginn ungefähr',`± ${a.unsicher} Min.`);z('Temperatur',temps(a).map(x=>`${wann2(x.at,a.at)}: ${grad(x.v)}`));for(const[f,n]of ALLEFELDER)z(n.replace('?',''),a[f]);z('Notiz',a.text);z('Eingetragen',ein(a));
   }
   m+=`\n## Schmerzmittel\n\n`+tab(['Genommen','Mittel','Menge','Wofür','Geholfen','Notiz','Eingetragen'],mittel().filter(drin).map(x=>[voll(x.at),x.mittel,mgText(x)||x.anz,(x.grund||[]).join(', '),x.geholfen,x.text,ein(x)]));
   m+=`\n## Notizen und mögliche Auslöser\n\n`+tab(['Wann','Stichworte','Text','Eingetragen'],notizen().filter(drin).map(x=>[voll(x.at),(x.tags||[]).join(', '),x.text,ein(x)]));
@@ -345,6 +371,7 @@ const A={
     delete ui.zeit[id];if((ui.zp||'').startsWith('wertzeit'))ui.zp=null; // danach gilt wieder „jetzt“
     toast(`Stärke ${v} um ${wann(at)}`);
   },
+  unsicher(v,id){K.setze(id,{unsicher:+v||null})},
   andere(id){ui.sel=null;const a=K.daten[id],w=werte(id);ui.zeit[id]=a.end?Math.round((a.at+a.end)/2):w.length?Math.round((a.at+Date.now())/2):a.at;ui.zp='wertzeit|'+id},
   zurueck(id){ui.sel=null;delete ui.zeit[id];ui.zp=null},
   dochnicht(id){const l=werte(id).at(-1),a=K.daten[id];if(l&&l.v===0&&Math.abs(l.at-a.end)<6e4)K.setze(l.id,{del:true});K.setze(id,{end:null});delete ui.zeit[id];toast('Läuft wieder')},
@@ -390,7 +417,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
   const[a,f]=b.dataset.a.split(':'),v=b.dataset.v,id=b.dataset.id;
   if(document.activeElement&&document.activeElement.matches('input,textarea')&&document.activeElement!==b)document.activeElement.blur();
-  if(a==='feld'){const r=K.daten[id],eins=FELDER.find(x=>x[0]===f)[3];K.setze(id,{[f]:eins?(r[f]===v?null:v):um(r[f],v)})}
+  if(a==='feld'){const r=K.daten[id],eins=ALLEFELDER.find(x=>x[0]===f)[3];K.setze(id,{[f]:eins?(r[f]===v?null:v):um(r[f],v)})}
   else A[a](v,id,b);
   if(!OHNEMALEN.has(a))malJetzt();
 });
@@ -431,6 +458,11 @@ document.addEventListener('change',e=>{
   if(c==='text'||c==='dauer'){clearTimeout(tippuhr);feld(c,id,v)}
   else if(c==='mittel')K.setze(id,{mittel:v.trim()||'Anderes Mittel'});
   else if(c==='neutag'){if(v.trim())K.setze(id,{tags:[...new Set([...(r.tags||[]),v.trim()])]})}
+  else if(c==='temp'){
+    let t=v.trim().replace(',','.');if(/^\d{3}$/.test(t))t=t.slice(0,2)+'.'+t[2]; // 378 meint 37,8
+    if(t){if(!/^\d{2}(\.\d+)?$/.test(t)||t<34||t>43)toast('Bitte so eingeben: 37,8');
+      else{const x=K.neu('temp',{a:id,at:r.end||Date.now(),v:Math.round(t*10)/10});toast(grad(x.v)+' gespeichert',()=>K.setze(x.id,{del:true}))}}
+  }
   else if(c==='uhr'){
     const m=/^(\d{1,2})[:., ]?(\d{2})$/.exec(v.trim())||/^(\d{1,2})()$/.exec(v.trim());
     if(!m||+m[1]>23||+(m[2]||0)>59)toast('Bitte so eingeben: 2315 oder 23:15');
