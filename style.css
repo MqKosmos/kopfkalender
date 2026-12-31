@@ -66,3 +66,9 @@ dialog{border:0;padding:14px 14px 90px;margin:0;width:100vw;max-width:none;heigh
 .werte{list-style:none;margin:0;padding:0!important;display:grid;gap:8px}.werte li{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;gap:8px;align-items:start}.wertknopf{padding:0;font-size:1.15rem;font-weight:600}.werte .feld{justify-content:start}.weg{margin:0;padding:0;text-decoration:none;min-height:48px}
 .werte small{display:none}
 .eng{gap:6px}.eng .chip{padding:6px 10px;font-size:.86rem}.werte.temp li{grid-template-columns:78px minmax(0,1fr) 44px}.temp b{line-height:48px}summary small{font-weight:400}
+
+.wort{display:flex;gap:8px}.wort button{flex:none;width:52px;font-size:1.3rem;padding:0}.chip.mehr{background:none;color:var(--t2)}
+.woche{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.woche span{border-radius:10px;padding:5px 0;border:1px solid var(--l);display:grid}.woche i{font-style:normal;font-size:.72rem;opacity:.85}.woche b{font-weight:600}
+.woche .s0,.woche .s1{background:var(--s1)}.woche .s2{background:var(--s2)}.woche .s3{background:var(--s3);color:var(--s3t)}
+.muster{list-style:none;margin:0;padding:0!important;display:grid;gap:16px}.muster li{display:grid;gap:4px;font-size:.92rem}.muster i{height:7px;border-radius:4px;background:linear-gradient(var(--s3),var(--s3)) 0/var(--w) 100% no-repeat,var(--k2)}.muster .ohne{background:linear-gradient(var(--t2),var(--t2)) 0/var(--w) 100% no-repeat,var(--k2)}
+.dia .per{fill:var(--w)}
